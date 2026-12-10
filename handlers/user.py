@@ -252,16 +252,17 @@ async def show(target, rendered):
 @router.message(CommandStart())
 async def cmd_start(message: Message, state: FSMContext, user: dict, lang: str):
     await state.clear()
-    await ui.answer(message, t(lang, "start_1"), await ui.reply_menu_kb(lang))
-    await ui.answer(message, t(lang, "start_2"))
+    if not user.get("welcomed"):
+        await db.execute("UPDATE users SET welcomed=1 WHERE user_id=?", (user["user_id"],))
+        user["welcomed"] = 1
+        welcome = t(lang, "welcome", shop=esc(SHOP_NAME), group=GROUP_LINK, channel=CHANNEL_LINK,
+                    support=SUPPORT_USERNAME)
+        w = await ui.answer(message, welcome, await ui.reply_menu_kb(lang), disable_web_page_preview=True)
+        try:
+            await w.pin(disable_notification=True)
+        except TelegramBadRequest:
+            pass
     await show(message, await render_main(user))
-    welcome = t(lang, "welcome", shop=esc(SHOP_NAME), group=GROUP_LINK, channel=CHANNEL_LINK,
-                support=SUPPORT_USERNAME)
-    w = await ui.answer(message, welcome, disable_web_page_preview=True)
-    try:
-        await w.pin(disable_notification=True)
-    except TelegramBadRequest:
-        pass
 
 
 @router.message(Command("cancel"))

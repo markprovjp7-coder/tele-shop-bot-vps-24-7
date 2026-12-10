@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS users (
     api_key         TEXT UNIQUE,
     api_rate_limit  INTEGER NOT NULL DEFAULT 30,
     is_banned       INTEGER NOT NULL DEFAULT 0,
+    welcomed        INTEGER NOT NULL DEFAULT 0,
     language        TEXT NOT NULL DEFAULT 'vi',
     created_at      TEXT NOT NULL DEFAULT (datetime('now','localtime')),
     CHECK (balance >= 0)
@@ -153,6 +154,10 @@ async def init_db():
     cols = [r["name"] for r in await fetchall("PRAGMA table_info(products)")]
     if "max_qty" not in cols:
         await execute("ALTER TABLE products ADD COLUMN max_qty INTEGER NOT NULL DEFAULT 0")
+    ucols = [r["name"] for r in await fetchall("PRAGMA table_info(users)")]
+    if "welcomed" not in ucols:
+        await execute("ALTER TABLE users ADD COLUMN welcomed INTEGER NOT NULL DEFAULT 0")
+        await execute("UPDATE users SET welcomed=1")
     row = await fetchone("SELECT COUNT(*) AS n FROM categories")
     if row["n"] == 0:
         from seed import seed_data
