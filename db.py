@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS products (
     warranty_info     TEXT NOT NULL DEFAULT '',
     description       TEXT NOT NULL DEFAULT '',
     is_infinite_stock INTEGER NOT NULL DEFAULT 0,
+    max_qty           INTEGER NOT NULL DEFAULT 0,
     is_active         INTEGER NOT NULL DEFAULT 1,
     position          INTEGER NOT NULL DEFAULT 0,
     created_at        TEXT NOT NULL DEFAULT (datetime('now','localtime'))
@@ -149,6 +150,9 @@ async def init_db():
     await _conn.execute("PRAGMA journal_mode=WAL")
     await _conn.execute("PRAGMA foreign_keys=ON")
     await _conn.executescript(SCHEMA)
+    cols = [r["name"] for r in await fetchall("PRAGMA table_info(products)")]
+    if "max_qty" not in cols:
+        await execute("ALTER TABLE products ADD COLUMN max_qty INTEGER NOT NULL DEFAULT 0")
     row = await fetchone("SELECT COUNT(*) AS n FROM categories")
     if row["n"] == 0:
         from seed import seed_data

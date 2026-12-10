@@ -290,6 +290,12 @@ def in_stock(p) -> bool:
     return bool(p["is_infinite_stock"]) or p["stock"] > 0
 
 
+def max_buy_qty(product: dict) -> int:
+    """Trả về giới hạn số lượng mua tối đa mỗi lần (mặc định 1000 nếu max_qty <= 0)."""
+    mq = int(product.get("max_qty") or 0)
+    return mq if mq > 0 else 1000
+
+
 def unit_price(user: dict, product: dict) -> int:
     disc = float(user.get("discount_rate") or 0) if user else 0
     disc = max(0.0, min(disc, 100.0))
@@ -303,8 +309,8 @@ async def similar_products(product: dict, limit: int = 5):
 
 # ---------------- purchase (ACID) ----------------
 async def purchase(uid: int, pid: int, qty: int, source: str = "bot") -> dict:
-    if qty < 1 or qty > 1000:
-        raise ShopError("qty")
+    if qty < 1:
+        raise ShopError("qty", max_qty=1000)
     async with db.tx() as c:
         cur = await c.execute("SELECT * FROM users WHERE user_id=?", (uid,))
         user = await cur.fetchone()
@@ -323,6 +329,9 @@ async def purchase(uid: int, pid: int, qty: int, source: str = "bot") -> dict:
         p = dict(p)
         if not p["is_active"] or not p["cat_active"]:
             raise ShopError("inactive")
+        max_q = max_buy_qty(p)
+        if qty > max_q:
+            raise ShopError("qty", max_qty=max_q)
         price = unit_price(user, p)
         total = price * qty
         if user["balance"] < total:

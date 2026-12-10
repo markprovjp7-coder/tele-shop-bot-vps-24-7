@@ -413,16 +413,19 @@ async def render_prod(pid: int):
         return None
     icon, emoji = ui.item_icon(p)
     stock = "∞ (vô hạn)" if p["is_infinite_stock"] else p["stock"]
+    max_q = p.get("max_qty") or 0
+    max_q_txt = f"<b>{max_q}</b>/lần" if max_q > 0 else "Không giới hạn (mặc định 1000)"
     text = (f"📦 <b>SẢN PHẨM #{pid}</b>\n{ui.ce(icon, emoji or '📦')} <b>{esc(p['name'])}</b>\n\n"
             f"📂 Danh mục: {esc(p['cat_name'])}\n💰 Giá bán: <b>{S.fmt_money(p['price'])}</b>\n"
             f"💵 Giá vốn: {S.fmt_money(p['cost_price'])}\n📦 Tồn kho: <b>{stock}</b> | ✅ Đã bán: {p['sold']}\n"
+            f"🔢 Mua tối đa: {max_q_txt}\n"
             f"🛡 Bảo hành: {esc(p['warranty_info'] or '-')}\n📝 Mô tả: {esc(p['description'] or '-')}\n"
             f"💎 Icon Premium ID: <code>{p['custom_emoji_id'] or '(dùng icon danh mục)'}</code>\n"
             f"🚦 Trạng thái: {'✅ Đang bán' if p['is_active'] else '⛔ Tạm ẩn'}")
     return text, kb([
         [btn("📥 Nhập kho", f"ap_imp:{pid}", style="success"), btn("📣 Báo có hàng mới", f"ap_notif:{pid}", style="success"), btn("📤 Xuất kho", f"ap_exp:{pid}")],
         [btn("✏️ Tên", f"ap_name:{pid}"), btn("💰 Giá bán", f"ap_price:{pid}"), btn("💵 Giá vốn", f"ap_cost:{pid}")],
-        [btn("💎 Icon Premium", f"ap_icon:{pid}"), btn("😀 Emoji", f"ap_emoji:{pid}")],
+        [btn("💎 Icon Premium", f"ap_icon:{pid}"), btn("😀 Emoji", f"ap_emoji:{pid}"), btn("🔢 Mua tối đa", f"ap_maxq:{pid}")],
         [btn("🛡 Bảo hành", f"ap_warr:{pid}"), btn("📝 Mô tả", f"ap_desc:{pid}")],
         [btn(f"{'✅' if p['is_infinite_stock'] else '⬜'} Kho vô hạn ∞", f"ap_inf:{pid}"),
          btn("⛔ Ẩn" if p["is_active"] else "✅ Hiện", f"ap_toggle:{pid}")],
@@ -514,13 +517,14 @@ PROD_PROMPTS = {
     "ap_emoji": ("prod_emoji", "😀 Gửi emoji thường cho sản phẩm (gửi 0 để xóa):"),
     "ap_warr": ("prod_warr", "🛡 Gửi thông tin bảo hành (vd: Bảo hành full 30 ngày):"),
     "ap_desc": ("prod_desc", "📝 Gửi mô tả sản phẩm (gửi 0 để xóa):"),
+    "ap_maxq": ("prod_maxq", "🔢 Gửi <b>số lượng mua tối đa</b> mỗi lần (vd: <code>5</code> hoặc <code>10</code>).\nGửi <code>0</code> để bỏ giới hạn (mặc định 1000):"),
     "ap_imp": ("import", "📥 <b>NHẬP KHO & TỰ ĐỘNG THÔNG BÁO HÀNG MỚI</b>\n\nGửi danh sách tài khoản (mỗi dòng 1 acc, định dạng "
                          "<code>email|pass|2fa|token</code>) hoặc upload file <b>.txt</b>.\nBot tự lọc trùng lặp và bắn thông báo có hàng mới tới toàn bộ người dùng."),
     "ap_notif": ("prod_notif", "📣 Nhập số lượng <b>Thêm:</b> muốn hiển thị trên thông báo có hàng mới (vd: <code>25</code>):"),
 }
 
 
-@router.callback_query(F.data.regexp(r"^ap_(name|price|cost|icon|emoji|warr|desc|imp|notif):"))
+@router.callback_query(F.data.regexp(r"^ap_(name|price|cost|icon|emoji|warr|desc|imp|notif|maxq):"))
 async def cb_prod_edit(cb: CallbackQuery, state: FSMContext):
     key, pid = cb.data.split(":")
     action, prompt = PROD_PROMPTS[key]
@@ -1372,13 +1376,17 @@ async def on_input(message: Message, state: FSMContext, bot: Bot):
         )
         return await ui.answer(message, *await render_prod(pid))
 
-    if action in ("prod_name", "prod_price", "prod_cost", "prod_icon", "prod_emoji", "prod_warr", "prod_desc"):
+    if action in ("prod_name", "prod_price", "prod_cost", "prod_icon", "prod_emoji", "prod_warr", "prod_desc", "prod_maxq"):
         pid = data["pid"]
         if action == "prod_icon":
             ok, icon = parse_icon(message)
             if not ok:
                 return await message.answer("❌ Không thấy emoji Premium. Gửi lại hoặc /cancel.")
             await db.execute("UPDATE products SET custom_emoji_id=? WHERE id=?", (icon, pid))
+        elif action == "prod_maxq":
+            if not txt.isdigit():
+                return await message.answer("❌ Vui lòng nhập số nguyên >= 0 (0 = không giới hạn).")
+            await db.execute("UPDATE products SET max_qty=? WHERE id=?", (int(txt), pid))
         elif action in ("prod_price", "prod_cost"):
             v = parse_amount(txt)
             if v is None or v < 0:

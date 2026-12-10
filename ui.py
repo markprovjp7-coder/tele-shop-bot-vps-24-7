@@ -64,14 +64,28 @@ def item_icon(item: dict):
     return icon, emoji
 
 
-async def product_button(p: dict, user: dict, cb: str) -> InlineKeyboardButton:
-    stock = "∞" if p["is_infinite_stock"] else str(p["stock"])
-    text = f"{p['name']} | {S.fmt_k(S.unit_price(user, p))} | 📦 {stock}"
+async def product_button(p: dict, user: dict, cb: str, idx: int | None = None) -> InlineKeyboardButton:
+    price = S.fmt_k(S.unit_price(user, p))
+    prefix = f"{idx}. " if idx is not None else ""
+    text = f"{prefix}{p['name']} ({price})"
     if not S.in_stock(p):
         sicon = await soldout_icon()
         return btn(text, cb, icon=sicon, emoji=SOLDOUT)
     icon, emoji = item_icon(p)
     return btn(text, cb, icon=icon, emoji=emoji)
+
+
+def format_product_lines(prods: list[dict], user: dict, start_idx: int = 1) -> str:
+    """Hiển thị danh sách tên sản phẩm đầy đủ trong nội dung tin nhắn (không bị cắt như nút)."""
+    if not prods:
+        return ""
+    lines = []
+    for i, p in enumerate(prods, start_idx):
+        stock = "∞" if p["is_infinite_stock"] else str(p["stock"])
+        price = S.fmt_k(S.unit_price(user, p))
+        status = f"📦 {stock}" if S.in_stock(p) else "❌ Hết"
+        lines.append(f"{i}. <b>{esc(p['name'])}</b> — {price} ({status})")
+    return "\n".join(lines)
 
 
 async def category_button(c: dict, cb: str) -> InlineKeyboardButton:

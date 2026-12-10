@@ -63,11 +63,13 @@ async def render_shop(user, page: int = 0):
         rows.append(row)
 
     prods = await S.list_products()
-    per = max(5, 95 - len(cats) - 5)  # Telegram giới hạn 100 nút / bàn phím
+    per = min(25, max(5, 95 - len(cats) - 5))  # Telegram giới hạn 100 nút / bàn phím & 4096 ký tự
     pages = max(1, math.ceil(len(prods) / per))
     page = max(0, min(page, pages - 1))
-    for p in prods[page * per:(page + 1) * per]:
-        rows.append([await ui.product_button(p, user, f"p:{p['id']}")])
+    page_prods = prods[page * per:(page + 1) * per]
+    start_idx = page * per + 1
+    for i, p in enumerate(page_prods, start_idx):
+        rows.append([await ui.product_button(p, user, f"p:{p['id']}", idx=i)])
     if pages > 1:
         rows.append([
             btn("◀️", f"shop:{max(0, page - 1)}", style=None),
@@ -76,7 +78,11 @@ async def render_shop(user, page: int = 0):
         ])
     rows.append([btn(t(lang, "refresh"), f"rf:shop:{page}", icon=await ui.menu_icon("refresh"), emoji="🧿")])
     rows.append([home_btn(lang)])
-    return t(lang, "shop_title"), kb(rows)
+    text = t(lang, "shop_title")
+    prod_lines = ui.format_product_lines(page_prods, user, start_idx=start_idx)
+    if prod_lines:
+        text += "\n\n" + prod_lines
+    return text, kb(rows)
 
 
 async def render_category(user, cid: int, page: int = 0):
@@ -85,10 +91,12 @@ async def render_category(user, cid: int, page: int = 0):
     if not c:
         return None
     prods = await S.list_products(cid)
-    per = 40
+    per = 25
     pages = max(1, math.ceil(len(prods) / per))
     page = max(0, min(page, pages - 1))
-    rows = [[await ui.product_button(p, user, f"p:{p['id']}")] for p in prods[page * per:(page + 1) * per]]
+    page_prods = prods[page * per:(page + 1) * per]
+    start_idx = page * per + 1
+    rows = [[await ui.product_button(p, user, f"p:{p['id']}", idx=i)] for i, p in enumerate(page_prods, start_idx)]
     if pages > 1:
         rows.append([
             btn("◀️", f"cat:{cid}:{max(0, page - 1)}", style=None),
@@ -100,6 +108,8 @@ async def render_category(user, cid: int, page: int = 0):
     text = t(lang, "cat_title", icon=ui.ce(c["custom_emoji_id"], c["emoji"] or "📁"), name=esc(c["name"]))
     if not prods:
         text += "\n\n" + t(lang, "cat_empty")
+    else:
+        text += "\n\n" + ui.format_product_lines(page_prods, user, start_idx=start_idx)
     return text, kb(rows)
 
 
@@ -113,16 +123,19 @@ async def render_product(user, pid: int):
     if price != p["price"]:
         disc = t(lang, "disc_note", old=S.fmt_money(p["price"]), rate=f"{user['discount_rate']:g}")
     stock = "∞" if p["is_infinite_stock"] else str(p["stock"])
+    max_q = S.max_buy_qty(p)
+    max_note = t(lang, "max_qty_note", max=max_q) if (p.get("max_qty") or 0) > 0 else ""
     icon, emoji = ui.item_icon(p)
     text = t(lang, "product_info", icon=ui.ce(icon, emoji or "📦"), name=esc(p["name"]),
              price=S.fmt_money(price), disc=disc, stock=stock,
-             warranty=esc(p["warranty_info"] or "-"),
+             warranty=esc(p["warranty_info"] or "-") + max_note,
              desc=(f"📝 {esc(p['description'])}\n" if p["description"] else ""),
              balance=S.fmt_money(user["balance"]))
     rows = []
     if S.in_stock(p):
-        opts = [q for q in (1, 2, 3, 5, 10) if p["is_infinite_stock"] or q <= p["stock"]]
-        rows.append([btn(str(q), f"q:{pid}:{q}") for q in opts])
+        opts = [q for q in (1, 2, 3, 5, 10) if (p["is_infinite_stock"] or q <= p["stock"]) and q <= max_q]
+        if opts:
+            rows.append([btn(str(q), f"q:{pid}:{q}") for q in opts])
         rows.append([btn(t(lang, "btn_quick_qr", price=S.fmt_money(price)), f"qrpay:{pid}:1", style="success")])
         rows.append([btn(t(lang, "enter_qty"), f"qc:{pid}")])
     else:
@@ -358,7 +371,8 @@ async def cb_qty_custom(cb: CallbackQuery, state: FSMContext, lang: str):
     p = await S.get_product(pid)
     if not p:
         return await cb.answer()
-    mx = 1000 if p["is_infinite_stock"] else max(1, p["stock"])
+    limit = S.max_buy_qty(p)
+    mx = limit if p["is_infinite_stock"] else min(limit, max(1, p["stock"]))
     await state.set_state(UserSG.qty)
     await state.update_data(pid=pid, max=mx)
     await cb.message.answer(t(lang, "ask_qty", max=mx))
@@ -396,6 +410,8 @@ async def cb_buy(cb: CallbackQuery, bot: Bot, user: dict, lang: str):
                 rows = [[await ui.product_button(s, user, f"p:{s['id']}")] for s in sim]
             rows.append([btn(t(lang, "back"), f"p:{pid}", style=None), home_btn(lang)])
             return await show(cb, (text, kb(rows)))
+        if e.code == "qty":
+            return await show(cb, (t(lang, "max_qty_err", max=e.info.get("max_qty", 1000)), kb([[btn(t(lang, "back"), f"p:{pid}", style=None), home_btn(lang)]])))
         return await show(cb, (t(lang, "inactive"), kb([[home_btn(lang)]])))
     await deliver(cb, bot, user, lang, res)
 
@@ -410,6 +426,9 @@ async def cb_qrpay(cb: CallbackQuery, user: dict, lang: str):
     p = await S.get_product(pid)
     if not p or not p["is_active"] or not p["cat_active"]:
         return await cb.answer(t(lang, "inactive"), show_alert=True)
+    max_q = S.max_buy_qty(p)
+    if qty < 1 or qty > max_q:
+        return await cb.answer(t(lang, "max_qty_err", max=max_q), show_alert=True)
     if not p["is_infinite_stock"] and p["stock"] < qty:
         return await cb.answer(
             t(lang, "out_of_stock", name=p["name"], avail=p["stock"]), show_alert=True

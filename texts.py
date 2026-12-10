@@ -29,7 +29,7 @@ TEXTS = {
             '<tg-emoji emoji-id="5471978009449731768">👉</tg-emoji> Công cụ AI & Đồ họa: ChatGPT Plus, Canva Pro, CapCut, Adobe...\n'
             '<tg-emoji emoji-id="5471978009449731768">👉</tg-emoji> Proxy, API, Bot và vô vàn tài nguyên MMO chất lượng cao.\n'
             '<tg-emoji emoji-id="5431449001532594346">👉</tg-emoji> Hệ thống nạp tiền và giao hàng tự động 100% cực nhanh!\n\n'
-            '<tg-emoji emoji-id="5467406098367521267">👑</tg-emoji> <b>Admin/Support hỗ trợ 24/7:</b> @roxie_usa1998\n\n'
+            '<tg-emoji emoji-id="5467406098367521267">👑</tg-emoji> <b>Admin/Support hỗ trợ 24/7:</b> @{support}\n\n'
             'Chúc anh em mua sắm vui vẻ và "bão đơn" cùng <b>TÀI NGUYÊN MMO</b>! <tg-emoji emoji-id="5436040291507247633">🎉</tg-emoji>'
         ),
         "shop_title": "🛒 <b>Chọn danh mục hoặc sản phẩm bên dưới:</b>",
@@ -47,6 +47,8 @@ TEXTS = {
         "enter_qty": "✏️ Nhập số lượng",
         "ask_qty": "✏️ Gửi số lượng muốn mua (1 - {max}):",
         "bad_qty": "❌ Số lượng không hợp lệ.",
+        "max_qty_note": "\n🔢 Mua tối đa: <b>{max}</b>/lần",
+        "max_qty_err": "❌ Số lượng mua tối đa cho sản phẩm này là {max}.",
         "confirm": "🧾 <b>XÁC NHẬN ĐƠN HÀNG</b>\n\n📦 Sản phẩm: <b>{name}</b>\n🔢 Số lượng: <b>{qty}</b>\n"
                    "💵 Đơn giá: {price}\n💰 Tổng thanh toán: <b>{total}</b>\n👛 Số dư Ví: {balance}\n\n"
                    "👇 Chọn hình thức thanh toán:",
@@ -152,6 +154,8 @@ TEXTS = {
         "enter_qty": "✏️ Enter quantity",
         "ask_qty": "✏️ Send the quantity (1 - {max}):",
         "bad_qty": "❌ Invalid quantity.",
+        "max_qty_note": "\n🔢 Max per order: <b>{max}</b>",
+        "max_qty_err": "❌ Maximum purchase quantity for this product is {max}.",
         "confirm": "🧾 <b>ORDER CONFIRMATION</b>\n\n📦 Product: <b>{name}</b>\n🔢 Quantity: <b>{qty}</b>\n"
                    "💵 Unit price: {price}\n💰 Total: <b>{total}</b>\n👛 Wallet balance: {balance}\n\n"
                    "👇 Choose payment method:",
