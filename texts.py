@@ -3,12 +3,12 @@
 MENU_ITEMS = [
     # key, default emoji
     ("buy", "🛒"),
-    ("profile", "👤"),
-    ("history", "🧿"),
+    ("profile", "😃"),
+    ("history", "🧭"),
     ("wallet", "👛"),
     ("api", "🔗"),
     ("support", "💬"),
-    ("warranty", "🛡"),
+    ("warranty", "❤️‍🔥"),
     ("language", "🌐"),
 ]
 MENU_EMOJI = dict(MENU_ITEMS)
@@ -19,7 +19,7 @@ TEXTS = {
         "m_api": "Liên kết API", "m_support": "Hỗ trợ", "m_warranty": "Bảo hành", "m_language": "Ngôn ngữ",
         "start_1": 'Xin chào! Hãy chọn sản phẩm bạn muốn mua <tg-emoji emoji-id="5431499171045581032">🛒</tg-emoji>',
         "start_2": '<tg-emoji emoji-id="5436040291507247633">🎉</tg-emoji> Đã bật menu nhanh dưới ô chat.',
-        "start_3": '<tg-emoji emoji-id="5436040291507247633">🎉</tg-emoji> Vui lòng chọn menu:',
+        "start_3": '📌 Vui lòng chọn menu:',
         "placeholder": "Chọn menu nhanh bên dưới",
         "welcome": (
             '<tg-emoji emoji-id="5420315771991497307">🔥</tg-emoji> <b>CHÀO MỪNG ANH EM ĐẾN VỚI TÀI NGUYÊN MMO</b> <tg-emoji emoji-id="5420315771991497307">🔥</tg-emoji>\n'
