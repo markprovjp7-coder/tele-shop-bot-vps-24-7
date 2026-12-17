@@ -10,7 +10,7 @@ from aiogram.types import BotCommand, BotCommandScopeChat, BotCommandScopeDefaul
 
 import bank_auto
 import db
-from config import ADMIN_IDS, BOT_TOKEN, WEB_ENABLED
+from config import ADMIN_IDS, ADMIN_USERNAMES, BOT_TOKEN, WEB_ENABLED
 from handlers import admin as admin_handlers
 from handlers import user as user_handlers
 from middlewares import UserMiddleware
@@ -48,6 +48,15 @@ async def main():
         raise RuntimeError("Chưa cấu hình BOT_TOKEN trong file .env")
 
     await db.init_db()
+    if ADMIN_USERNAMES:
+        placeholders = ",".join("?" for _ in ADMIN_USERNAMES)
+        rows = await db.fetchall(
+            f"SELECT user_id FROM users WHERE lower(username) IN ({placeholders})",
+            tuple(ADMIN_USERNAMES),
+        )
+        for r in rows:
+            if r["user_id"] not in ADMIN_IDS:
+                ADMIN_IDS.append(r["user_id"])
     bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = Dispatcher(storage=MemoryStorage())
 

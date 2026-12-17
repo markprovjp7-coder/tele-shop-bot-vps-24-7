@@ -497,15 +497,18 @@ async def cb_qrdone(cb: CallbackQuery, bot: Bot, user: dict, lang: str):
         await db.execute("UPDATE payment_intents SET tx_ref='notified_admin' WHERE pay_code=?", (pay_code,))
         p = await S.get_product(intent["product_id"])
         who = f"@{esc(user['username'])}" if user["username"] else esc(user["full_name"] or "")
+        bank_desc = f"{esc(cfg['bank_id'])} - <code>{esc(cfg['account'])}</code>" + (
+            f" ({esc(cfg['account_name'])})" if cfg["account_name"] else ""
+        )
         await notify.notify_admins(
             bot,
             f"🔔 <b>ĐƠN MUA BẰNG QR CHỜ DUYỆT</b> <code>{pay_code}</code>\n\n"
             f"👤 Khách hàng: {who} (<code>{user['user_id']}</code>)\n"
             f"📦 Sản phẩm: <b>{esc(p['name'] if p else '')}</b> x{intent['quantity']}\n"
-            f"🏛 Nhận qua: <b>{esc(cfg['bank_id'])}</b> - <b>{esc(cfg['account_name'])}</b>\n"
+            f"🏛 Nhận qua: <b>{bank_desc}</b>\n"
             f"💰 Số tiền: <b>{S.fmt_money(intent['amount'])}</b>\n"
             f"📝 Nội dung CK: <code>{esc(intent['content'])}</code>\n\n"
-            f"👇 <i>Kiểm tra MoMo nhận đủ tiền rồi bấm nút bên dưới để Bot tự động xuất kho giao hàng cho khách:</i>",
+            f"👇 <i>Kiểm tra tài khoản nhận đủ tiền rồi bấm nút bên dưới để Bot tự động xuất kho giao hàng cho khách:</i>",
             kb([
                 [btn("✅ Duyệt & Giao sản phẩm ngay", f"adm_qrok:{pay_code}", style="success")],
                 [btn("❌ Từ chối đơn này", f"adm_qrno:{pay_code}", style="danger")],
@@ -523,7 +526,7 @@ async def cb_qrdone(cb: CallbackQuery, bot: Bot, user: dict, lang: str):
 
     await cb.answer(
         "✅ Đã gửi thông báo thanh toán cho Admin!\n\n"
-        "⏳ Vui lòng đợi trong giây lát, ngay khi Admin xác nhận tiền vào MoMo, hệ thống sẽ tự động gửi tài khoản sản phẩm cho bạn tại đây!",
+        "⏳ Vui lòng đợi trong giây lát, ngay khi Admin xác nhận chuyển khoản, hệ thống sẽ tự động gửi tài khoản sản phẩm cho bạn tại đây!",
         show_alert=True,
     )
 
@@ -664,19 +667,22 @@ async def cb_bank_done(cb: CallbackQuery, bot: Bot, user: dict, lang: str):
 
     # 2. Gửi yêu cầu cho Admin duyệt thủ công 1-Click
     ref = f"bankreq:{user['user_id']}:{nonce}"
-    method = f"{cfg['bank_id']} ({cfg['account_name']})"
+    method = f"{cfg['bank_id']} ({cfg['account_name']})" if cfg["account_name"] else f"{cfg['bank_id']} ({cfg['account']})"
     note = f"{cfg['prefix']} {user['user_id']}"
     dep_id = await S.create_pending_deposit(user["user_id"], method, amount, ref, note)
     if dep_id is not None:
         who = f"@{esc(user['username'])}" if user["username"] else esc(user["full_name"] or "")
+        bank_desc = f"{esc(cfg['bank_id'])} - <code>{esc(cfg['account'])}</code>" + (
+            f" ({esc(cfg['account_name'])})" if cfg["account_name"] else ""
+        )
         await notify.notify_admins(
             bot,
             f"🔔 <b>YÊU CẦU DUYỆT NẠP VÍ #{dep_id}</b>\n\n"
             f"👤 Khách hàng: {who} (<code>{user['user_id']}</code>)\n"
-            f"🏛 Nhận qua: <b>{esc(cfg['bank_id'])}</b> - <b>{esc(cfg['account_name'])}</b>\n"
+            f"🏛 Nhận qua: <b>{bank_desc}</b>\n"
             f"💰 Số tiền: <b>{S.fmt_money(amount)}</b>\n"
             f"📝 Nội dung CK: <code>{esc(note)}</code>\n\n"
-            f"👇 <i>Kiểm tra MoMo nhận đủ tiền rồi bấm Duyệt bên dưới để cộng số dư cho khách:</i>",
+            f"👇 <i>Kiểm tra tài khoản nhận đủ tiền rồi bấm Duyệt bên dưới để cộng số dư cho khách:</i>",
             notify.crypto_kb(dep_id),
         )
         try:

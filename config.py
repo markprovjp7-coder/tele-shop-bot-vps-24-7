@@ -29,13 +29,13 @@ def _bool(name, default="false"):
 
 
 BOT_TOKEN = _get("BOT_TOKEN")
-ADMIN_IDS = [int(x) for x in _get("ADMIN_IDS", "").replace(" ", "").split(",") if x]
-ADMIN_USERNAMES = [x.strip().lstrip("@").lower() for x in _get("ADMIN_USERNAMES", "tony2027usa").split(",") if x.strip()]
+ADMIN_IDS = [int(x) for x in _get("ADMIN_IDS", "6770106447").replace(" ", "").split(",") if x.isdigit()]
+ADMIN_USERNAMES = [x.strip().lstrip("@").lower() for x in _get("ADMIN_USERNAMES", "huhenine1006").split(",") if x.strip()]
 
 SHOP_NAME = _get("SHOP_NAME", "MY SHOP")
 GROUP_LINK = _get("GROUP_LINK")
 CHANNEL_LINK = _get("CHANNEL_LINK")
-SUPPORT_USERNAME = _get("SUPPORT_USERNAME", "tony2027usa").lstrip("@")
+SUPPORT_USERNAME = _get("SUPPORT_USERNAME", "huhenine1006").lstrip("@")
 
 BUTTON_STYLE = _get("BUTTON_STYLE", "success") or None
 CUSTOM_EMOJI_IN_TEXT = _bool("CUSTOM_EMOJI_IN_TEXT", "true")
@@ -49,7 +49,7 @@ WEB_HOST = _get("WEB_HOST", "0.0.0.0")
 WEB_PORT = int(os.getenv("PORT") or _get("WEB_PORT", "8080") or 8080)
 PUBLIC_URL = _get("PUBLIC_URL", f"http://localhost:{WEB_PORT}").rstrip("/")
 
-BANK_ID = _get("BANK_ID", "MB")
+BANK_ID = _get("BANK_ID", "VCB")
 BANK_ACCOUNT = _get("BANK_ACCOUNT")
 BANK_ACCOUNT_NAME = _get("BANK_ACCOUNT_NAME")
 DEPOSIT_PREFIX = _get("DEPOSIT_PREFIX", "NAP").upper()

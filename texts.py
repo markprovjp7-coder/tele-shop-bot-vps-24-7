@@ -198,9 +198,10 @@ TEXTS = {
         "bank_custom": "✏️ Other amount",
         "ask_amount": "✏️ Send the amount (VND, min {min}):",
         "bad_amount": "❌ Invalid amount.",
-        "bank_qr": "🏦 <b>BANK TOP-UP</b>\n\n🏛 Bank: <b>{bank}</b>\n💳 Account: <code>{acc}</code>\n"
-                   "👤 Name: <b>{name}</b>\n💰 Amount: <b>{amount}</b>\n📝 Content: <code>{content}</code>\n\n"
-                   "⚠️ Use the <b>EXACT</b> transfer content. Balance is credited automatically in 5-15 seconds or tap confirm below after sending.",
+        "bank_qr": "🏦 <b>BANK TOP-UP VIA QR</b>\n\n"
+                   "💰 Amount: <b>{amount}</b>\n"
+                   "📝 Content: <code>{content}</code>\n\n"
+                   "⚠️ Scan the QR code above to transfer, then tap <b>I have transferred</b> below.",
         "bank_paid_btn": "✅ I have transferred",
         "bank_off": "❌ Bank top-up is not configured. Please contact Admin.",
         "crypto_menu": "💎 <b>CRYPTO TOP-UP (USDT)</b>\n💱 Rate: 1 USDT = <b>{rate}</b>\nChoose network:",

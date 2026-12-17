@@ -747,22 +747,22 @@ async def render_bank():
     n_qr = await db.fetchval("SELECT COUNT(*) FROM payment_intents WHERE kind='order' AND status='pending'", default=0)
     total_pending = n_dep + n_qr
     text = (
-        "🏦 <b>CẤU HÌNH THANH TOÁN MOMO & DUYỆT ĐƠN</b>\n\n"
-        f"🏛 Ví / Ngân hàng: <b>{esc(cfg['bank_id'])}</b> (Ảnh QR MoMo chính chủ)\n"
+        "🏦 <b>CẤU HÌNH THANH TOÁN VIETQR & DUYỆT ĐƠN</b>\n\n"
+        f"🏛 Ngân hàng / Ví: <b>{esc(cfg['bank_id'])}</b> (Ảnh VietQR chính chủ)\n"
         f"💳 Số TK / Mã QR: <code>{esc(cfg['account'] or '(Chưa cài)')}</code>\n"
-        f"👤 Chủ tài khoản: <b>{esc(cfg['account_name'] or '(Chưa cài)')}</b>\n"
+        f"👤 Chủ tài khoản: <b>{esc(cfg['account_name'] or '(Ẩn trên QR)')}</b>\n"
         f"📝 Cú pháp chuyển khoản: <code>{esc(cfg['prefix'])} [UID / Mã Đơn]</code>\n"
         f"💵 Nạp tối thiểu: <b>{S.fmt_money(cfg['min_deposit'])}</b>\n\n"
         "━━━ <b>CHẾ ĐỘ DUYỆT ĐƠN HIỆN TẠI</b> ━━━\n"
         "✅ <b>Duyệt thủ công 1-Click bởi Admin:</b>\n"
-        "• Khi khách mua hàng bằng QR hoặc nạp Ví, Bot gửi đúng ảnh QR MoMo của bạn kèm số tiền & nội dung CK.\n"
+        "• Khi khách mua hàng bằng QR hoặc nạp Ví, Bot gửi đúng ảnh VietQR của bạn kèm số tiền & nội dung CK.\n"
         "• Khi khách bấm <b>Tôi đã thanh toán</b>, Bot gửi thông báo kèm nút <b>[✅ Duyệt & Giao sản phẩm ngay]</b> về thẳng Telegram của bạn!\n"
         "• Chỉ khi bạn bấm <b>Duyệt</b> thì Bot mới xuất kho giao tài khoản cho khách."
     )
     rows = [
         [btn(f"⏳ Đơn QR & Nạp Ví chờ duyệt ({total_pending})", "a:pdep", style="success")],
-        [btn("🖼 Xem thử ảnh QR MoMo gửi cho khách", "ab:testqr")],
-        [btn("🏛 Chọn Ngân hàng / MoMo", "ab:pick_bank"), btn("💳 Đổi Số TK/SĐT", "ab:acc"), btn("👤 Đổi Chủ TK", "ab:name")],
+        [btn("🖼 Xem thử ảnh VietQR gửi cho khách", "ab:testqr")],
+        [btn("🏛 Chọn Ngân hàng / Ví", "ab:pick_bank"), btn("💳 Đổi Số TK/SĐT", "ab:acc"), btn("👤 Đổi Chủ TK", "ab:name")],
         [btn("📝 Đổi Cú pháp nạp", "ab:prefix"), btn("💵 Đổi Min nạp", "a:set_min_deposit", style="primary")],
         [btn("⚡ Cài nhanh (NH|STK|TÊN)", "ab:quick"), btn("🧪 Giả lập duyệt đơn", "ab:sim")],
         [BACK()],
