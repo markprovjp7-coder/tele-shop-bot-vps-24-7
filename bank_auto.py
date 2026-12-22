@@ -183,19 +183,19 @@ def _crc16_ccitt(data: bytes) -> str:
     return f"{crc:04X}"
 
 
-def _build_vcb_vietqr_payload(amount: int, content: str) -> str:
-    """Tạo chuỗi EMVCo VietQR Napas247 động từ mã Vietcombank gốc (BIN 970436 - QRGD007100098593001),
+def _build_momo_vietqr_payload(amount: int, content: str) -> str:
+    """Tạo chuỗi EMVCo VietQR Napas247 động từ mã MoMo gốc của chủ shop,
     tự động gắn sẵn Số tiền (Tag 54) và Nội dung chuyển khoản (Subtag 08 trong Tag 62)."""
     amt_str = str(int(amount)) if amount and amount > 0 else ""
     tag54 = f"54{len(amt_str):02d}{amt_str}" if amt_str else ""
     clean_content = "".join(ch for ch in (content or "") if ch.isalnum() or ch == " ").strip()
     sub08 = f"08{len(clean_content):02d}{clean_content}" if clean_content else ""
-    tag62 = f"62{len(sub08):02d}{sub08}" if sub08 else ""
-    is_dynamic = bool(tag54 or tag62)
+    inner62 = f"0515MOMOW2W858022180622UKPF-n8bhJJfriRMhRvq9w{sub08}"
+    tag62 = f"62{len(inner62):02d}{inner62}"
     body = (
         "000201"
-        + ("010212" if is_dynamic else "010211")
-        + "38630010A000000727013300069704360119QRGD0071000985930010208QRIBFTTA"
+        + ("010212" if tag54 else "010211")
+        + "38630010A000000727013300069710250119PSP26108187000001100208QRIBFTTA"
         + "5303704"
         + tag54
         + "5802VN"
@@ -206,53 +206,47 @@ def _build_vcb_vietqr_payload(amount: int, content: str) -> str:
 
 
 async def fetch_vietqr_png(bank_id: str, account: str, account_name: str, amount: int, content: str) -> bytes:
-    """Trả về đúng khung ảnh VietQR gốc của chủ shop (vietqr_template.jpg) không hiện tên/STK dạng chữ,
+    """Trả về đúng khung ảnh QR đã cắt gọn (momo_qr.jpg) không hiện tên/STK/số tiền dạng chữ,
     nhưng bên trong mã QR tự động mã hóa sẵn đúng Số tiền mua hàng / Số tiền nạp và Nội dung CK."""
     import os
     import qrcode
 
-    tpl_img_path = os.path.join(config.BASE_DIR, "vietqr_template.jpg")
-    use_vcb_tpl = (
-        os.path.exists(tpl_img_path)
-        and (bank_id or "").upper() in ("VCB", "VIETCOMBANK", "970436")
-        and (not account or "0071000985930" in account)
-    )
-    if use_vcb_tpl:
+    momo_img_path = os.path.join(config.BASE_DIR, "momo_qr.jpg")
+    if os.path.exists(momo_img_path):
         try:
-            base = Image.open(tpl_img_path).convert("RGBA")
-            payload = _build_vcb_vietqr_payload(amount, content)
+            base = Image.open(momo_img_path).convert("RGBA")
+            r_badge = 33
+            cx, cy = 290, 251
+            badge = base.crop((cx - r_badge, cy - r_badge, cx + r_badge, cy + r_badge))
+            mask = Image.new("L", (r_badge * 2, r_badge * 2), 0)
+            ImageDraw.Draw(mask).ellipse((0, 0, r_badge * 2, r_badge * 2), fill=255)
+
+            payload = _build_momo_vietqr_payload(amount, content)
             qr = qrcode.QRCode(
                 version=None,
-                error_correction=qrcode.constants.ERROR_CORRECT_L,
-                box_size=1,
+                error_correction=qrcode.constants.ERROR_CORRECT_M,
+                box_size=10,
                 border=0,
             )
             qr.add_data(payload)
             qr.make(fit=True)
-            matrix_n = len(qr.get_matrix())
-            # Khung trắng trên vietqr_template.jpg (802x885): X=[102..697] (596px), Y=[117..711] (595px)
-            # Dùng bội số nguyên chính xác từ box_size=1 để mọi ô QR sắc nét tuyệt đối 100%, giữ quiet-zone >= 22px mỗi cạnh
-            scale = max(1, 550 // matrix_n)
-            target_px = scale * matrix_n
             qr_im = (
                 qr.make_image(fill_color="black", back_color="white")
                 .convert("RGBA")
-                .resize((target_px, target_px), Image.Resampling.NEAREST)
+                .resize((289, 289), Image.Resampling.NEAREST)
             )
 
             out_im = base.copy()
-            # Xóa sạch toàn bộ vùng ma trận QR cũ bên trong khung trắng và căn giữa ma trận QR động mới
-            ImageDraw.Draw(out_im).rectangle((105, 120, 695, 709), fill=(255, 255, 255, 255))
-            paste_x = 102 + (596 - target_px) // 2
-            paste_y = 117 + (595 - target_px) // 2
-            out_im.paste(qr_im, (paste_x, paste_y))
+            ImageDraw.Draw(out_im).rectangle((144, 105, 436, 397), fill=(255, 255, 255, 255))
+            out_im.paste(qr_im, (146, 107))
+            out_im.paste(badge, (cx - r_badge, cy - r_badge), mask)
 
             buf = io.BytesIO()
             out_im.convert("RGB").save(buf, format="PNG")
             return buf.getvalue()
         except Exception as e:
-            log.warning("Dynamic vietqr_template render error: %s", e)
-            with open(tpl_img_path, "rb") as f:
+            log.warning("Dynamic momo_qr render error: %s", e)
+            with open(momo_img_path, "rb") as f:
                 return f.read()
 
     if bank_id.upper() == "MOMO":
