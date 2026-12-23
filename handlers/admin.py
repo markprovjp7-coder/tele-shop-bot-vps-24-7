@@ -15,6 +15,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardMarkup, Message
 
 import bank_auto
+import crypto
 import db
 import msg_cleaner
 import notify
@@ -107,12 +108,13 @@ async def render_home():
 
     return text, kb([
         [maint_btn],
-        [btn("🏦 Ngân hàng & Auto Bank", "a:bank"), btn("💵 Đổi Min Nạp", "a:set_min_deposit", style="primary")],
+        [btn("🏦 Ngân hàng & Auto Bank", "a:bank"), btn("💎 Binance / USDT", "a:crypto", style="primary")],
+        [btn("💵 Đổi Min Nạp", "a:set_min_deposit"), btn("🧹 Xóa tin nhắn user", "a:clr_menu:0", style="danger")],
         [btn("👥 Người dùng", "a:users"), btn("📂 Sản phẩm & Kho", "a:cats")],
         [btn("🧾 Tra mã đơn", "a:order"), btn(f"🛡 Bảo hành ({n_tk})", "a:tickets")],
         [btn("📊 Thống kê", "st:1"), btn("📢 Broadcast", "a:bc")],
         [btn("🔌 API Users", "a:apiusers"), btn("🎨 Icon Premium", "a:icons")],
-        [btn(f"💎 Nạp chờ duyệt ({n_dep})", "a:pdep"), btn("🧹 Xóa tin nhắn user", "a:clr_menu:0", style="danger")],
+        [btn(f"💎 Nạp chờ duyệt ({n_dep})", "a:pdep")],
     ])
 
 
@@ -1017,7 +1019,8 @@ async def render_bank():
         [btn(preview_label, "ab:testqr")],
         [btn("🏛 Chọn Ngân hàng / MoMo", "ab:pick_bank"), btn("💳 Đổi Số TK/SĐT", "ab:acc"), btn("👤 Đổi Chủ TK", "ab:name")],
         [btn("📝 Đổi Cú pháp nạp", "ab:prefix"), btn("💵 Đổi Min nạp", "a:set_min_deposit", style="primary")],
-        [btn("⚡ Cài nhanh (NH|STK|TÊN)", "ab:quick"), btn("🧪 Giả lập duyệt đơn", "ab:sim")],
+        [btn("⚡ Cài nhanh (NH|STK|TÊN)", "ab:quick"), btn("💎 Cài Binance / USDT", "a:crypto", style="primary")],
+        [btn("🧪 Giả lập duyệt đơn", "ab:sim")],
         [BACK()],
     ]
     return text, kb(rows)
@@ -1209,6 +1212,74 @@ async def cb_adm_qrno(cb: CallbackQuery, bot: Bot):
     await notify.notify_user(bot, intent["user_id"], f"❌ Yêu cầu thanh toán QR <code>{pay_code}</code> đã bị từ chối.")
     await append_status(cb, "❌ Đã từ chối")
     await cb.answer("Đã từ chối")
+
+
+# ======================================================================
+# BINANCE & USDT SETUP
+# ======================================================================
+async def render_crypto():
+    cfg = await crypto.get_crypto_config()
+    text = (
+        "💎 <b>CẤU HÌNH BINANCE PAY &amp; USDT</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        f"🟡 Binance Pay ID: <code>{esc(cfg['binance_pay_id'] or '(Chưa cài)')}</code>\n"
+        f"🌐 Ví USDT (TRC20): <code>{esc(cfg['trc20'] or '(Chưa cài)')}</code>\n"
+        f"🌐 Ví USDT (BEP20): <code>{esc(cfg['bep20'] or '(Chưa cài)')}</code>\n"
+        f"💱 Tỷ giá quy đổi: <b>1 USDT = {S.fmt_money(cfg['usdt_rate'])}</b>\n"
+        f"🔑 TronGrid API Key: {_mask(cfg['trongrid_api_key'])}\n\n"
+        "📌 <b>Cơ chế hoạt động:</b>\n"
+        "• <b>USDT-TRC20:</b> Tự động xác thực TXID qua TronGrid và cộng tiền ngay (cần điền ví TRC20).\n"
+        "• <b>USDT-BEP20 &amp; Binance Pay:</b> Khách gửi TXID / Order ID, bot báo về Admin duyệt 1-click.\n"
+        "• <i>Mọi thay đổi áp dụng ngay lập tức, không cần khởi động lại bot. Gửi <code>0</code> để xóa mục bất kỳ.</i>"
+    )
+    rows = [
+        [btn("🟡 Cài Binance Pay ID", "acx:binance", style="primary"),
+         btn("💱 Đổi Tỷ giá USDT", "acx:rate", style="success")],
+        [btn("🌐 Ví USDT TRC20", "acx:trc20"), btn("🌐 Ví USDT BEP20", "acx:bep20")],
+        [btn("🔑 TronGrid API Key", "acx:trongrid")],
+        [btn("25.000đ", "acx_r:25000", style=None), btn("25.500đ", "acx_r:25500", style=None),
+         btn("26.000đ", "acx_r:26000", style=None), btn("26.500đ", "acx_r:26500", style=None)],
+        [btn("⚡ Cài nhanh (TRC20|BEP20|BINANCE|RATE)", "acx:quick")],
+        [btn("🏦 Quay lại Ngân hàng", "a:bank", style=None), BACK()],
+    ]
+    return text, kb(rows)
+
+
+CRYPTO_PROMPTS = {
+    "acx:binance": ("binance_pay_id", "🟡 Nhập <b>Binance Pay ID</b> (dãy số nhận tiền Binance Pay).\nGửi <code>0</code> để tắt / xóa."),
+    "acx:trc20": ("usdt_trc20_address", "🌐 Nhập <b>Địa chỉ ví USDT - TRC20</b> (bắt đầu bằng chữ <code>T</code>).\nGửi <code>0</code> để tắt / xóa."),
+    "acx:bep20": ("usdt_bep20_address", "🌐 Nhập <b>Địa chỉ ví USDT - BEP20 (BSC)</b> (bắt đầu bằng <code>0x</code>).\nGửi <code>0</code> để tắt / xóa."),
+    "acx:rate": ("usdt_rate", "💱 Nhập <b>Tỷ giá USDT → VNĐ</b> (vd: <code>26000</code> hoặc <code>25500</code>):"),
+    "acx:trongrid": ("trongrid_api_key", "🔑 Nhập <b>TronGrid API Key</b> (tùy chọn, giúp kiểm tra TRC20 không bị giới hạn tốc độ).\nGửi <code>0</code> để xóa."),
+    "acx:quick": ("crypto_quick",
+                  "⚡ <b>CÀI NHANH BINANCE &amp; USDT</b>\n\n"
+                  "Gửi 1 dòng theo định dạng:\n"
+                  "<code>TRC20|BEP20|BINANCE_PAY_ID|TỶ_GIÁ</code>\n\n"
+                  "Mục nào chưa dùng thì để trống hoặc ghi <code>0</code>. Ví dụ:\n"
+                  "<code>TAbc...|0x123...|123456789|26000</code>"),
+}
+
+
+@router.callback_query(F.data == "a:crypto")
+async def cb_crypto_menu(cb: CallbackQuery, state: FSMContext):
+    await state.clear()
+    await ui.edit(cb, *await render_crypto())
+    await cb.answer()
+
+
+@router.callback_query(F.data.in_(CRYPTO_PROMPTS.keys()))
+async def cb_crypto_prompt(cb: CallbackQuery, state: FSMContext):
+    action, prompt = CRYPTO_PROMPTS[cb.data]
+    await ask(cb.message, state, action, prompt)
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("acx_r:"))
+async def cb_crypto_rate_preset(cb: CallbackQuery):
+    rate = cb.data.split(":")[1]
+    await S.set_setting("usdt_rate", rate)
+    await ui.edit(cb, *await render_crypto())
+    await cb.answer(f"✅ Đã đặt tỷ giá 1 USDT = {S.fmt_money(int(rate))}")
 
 
 # ======================================================================
@@ -1750,6 +1821,45 @@ async def on_input(message: Message, state: FSMContext, bot: Bot):
     if action == "bulk_icons":
         await state.clear()
         return await message.answer(await bulk_icons(message))
+
+    # ---------- binance & usdt ----------
+    if action in ("binance_pay_id", "usdt_trc20_address", "usdt_bep20_address", "usdt_rate", "trongrid_api_key"):
+        if action == "usdt_rate":
+            try:
+                val_num = float(txt.replace(",", ".").replace(" ", ""))
+                assert val_num >= 1000
+            except (ValueError, AssertionError):
+                return await message.answer("❌ Tỷ giá không hợp lệ (tối thiểu 1.000đ, vd: <code>26000</code>).")
+            await S.set_setting("usdt_rate", str(int(val_num) if val_num.is_integer() else val_num))
+        else:
+            val = "" if txt in ("0", "-", "xoa", "xóa") else txt.strip()
+            await S.set_setting(action, val)
+        await state.clear()
+        await message.answer("✅ Đã lưu cấu hình Binance / USDT!")
+        return await ui.answer(message, *await render_crypto())
+
+    if action == "crypto_quick":
+        parts = [p.strip() for p in txt.split("|")]
+        if len(parts) < 3:
+            return await message.answer(
+                "❌ Sai định dạng! Hãy gửi:\n<code>TRC20|BEP20|BINANCE_PAY_ID|TỶ_GIÁ</code>"
+            )
+        trc20 = "" if parts[0] in ("", "0", "-") else parts[0]
+        bep20 = "" if parts[1] in ("", "0", "-") else parts[1]
+        binance_id = "" if parts[2] in ("", "0", "-") else parts[2]
+        await S.set_setting("usdt_trc20_address", trc20)
+        await S.set_setting("usdt_bep20_address", bep20)
+        await S.set_setting("binance_pay_id", binance_id)
+        if len(parts) >= 4 and parts[3]:
+            try:
+                rate_val = float(parts[3].replace(",", "."))
+                if rate_val >= 1000:
+                    await S.set_setting("usdt_rate", str(int(rate_val) if rate_val.is_integer() else rate_val))
+            except ValueError:
+                pass
+        await state.clear()
+        await message.answer("✅ Đã cập nhật nhanh cấu hình Binance Pay &amp; USDT!")
+        return await ui.answer(message, *await render_crypto())
 
     # ---------- bank & auto-bank ----------
     if action in ("bank_id", "bank_account", "bank_account_name", "deposit_prefix", "min_deposit",

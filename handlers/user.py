@@ -721,23 +721,25 @@ async def st_bank_amount(message: Message, state: FSMContext, user: dict, lang: 
 
 @router.callback_query(F.data == "dep:crypto")
 async def cb_dep_crypto(cb: CallbackQuery, lang: str):
+    cfg = await crypto.get_crypto_config()
     rows = [[btn("USDT - TRC20", "cx:trc20")], [btn("USDT - BEP20", "cx:bep20")],
             [btn("Binance Pay", "cx:binance")], [btn(t(lang, "back"), "u:wallet", style=None)]]
-    await show(cb, (t(lang, "crypto_menu", rate=S.fmt_money(USDT_RATE)), kb(rows)))
+    await show(cb, (t(lang, "crypto_menu", rate=S.fmt_money(cfg["usdt_rate"])), kb(rows)))
     await cb.answer()
 
 
 @router.callback_query(F.data.startswith("cx:"))
 async def cb_crypto_net(cb: CallbackQuery, state: FSMContext, lang: str):
     net = cb.data[3:]
-    rate = S.fmt_money(USDT_RATE)
+    cfg = await crypto.get_crypto_config()
+    rate = S.fmt_money(cfg["usdt_rate"])
     if net == "trc20":
-        if not USDT_TRC20_ADDRESS:
+        if not cfg["trc20"]:
             return await cb.answer(t(lang, "crypto_off"), show_alert=True)
         await state.set_state(UserSG.trc20_txid)
-        await cb.message.answer(t(lang, "crypto_trc20", addr=USDT_TRC20_ADDRESS, rate=rate))
+        await cb.message.answer(t(lang, "crypto_trc20", addr=cfg["trc20"], rate=rate))
     else:
-        addr = USDT_BEP20_ADDRESS if net == "bep20" else BINANCE_PAY_ID
+        addr = cfg["bep20"] if net == "bep20" else cfg["binance_pay_id"]
         if not addr:
             return await cb.answer(t(lang, "crypto_off"), show_alert=True)
         label = "Địa chỉ ví BEP20" if net == "bep20" else "Binance Pay ID"
@@ -759,7 +761,8 @@ async def st_trc20(message: Message, state: FSMContext, bot: Bot, user: dict, la
     if not usdt:
         return await wait.edit_text(t(lang, "tx_not_found"))
     await state.clear()
-    amount = int(usdt * USDT_RATE)
+    cfg = await crypto.get_crypto_config()
+    amount = int(usdt * cfg["usdt_rate"])
     bal = await S.credit_deposit(user["user_id"], amount, f"USDT-TRC20 ({usdt:g} USDT)", ref)
     if bal is None:
         return await wait.edit_text(t(lang, "tx_used"))
@@ -785,7 +788,8 @@ async def st_crypto_txid(message: Message, state: FSMContext, bot: Bot, user: di
     await state.clear()
     txid = message.text.strip()[:200]
     net, usdt = data["net"], data["usdt"]
-    amount = int(usdt * USDT_RATE)
+    cfg = await crypto.get_crypto_config()
+    amount = int(usdt * cfg["usdt_rate"])
     method = f"USDT-{net.upper()} ({usdt:g} USDT)"
     dep_id = await S.create_pending_deposit(user["user_id"], method, amount, f"{net}:{txid.lower()}", txid)
     if dep_id is None:
