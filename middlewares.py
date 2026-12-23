@@ -5,6 +5,7 @@ from aiogram.types import CallbackQuery, Message, TelegramObject
 
 import config
 from config import is_admin
+import msg_cleaner
 import services as S
 from texts import t
 import ui
@@ -24,6 +25,17 @@ class UserMiddleware(BaseMiddleware):
             return await handler(event, data)
         if isinstance(event, Message) and event.chat.type != "private":
             return None  # shop chỉ hoạt động trong chat riêng
+
+        # Lưu message_id của tin nhắn user / callback để admin có thể xóa tin cũ từng user
+        if isinstance(event, Message) and event.chat.type == "private":
+            await msg_cleaner.record_message(event.chat.id, event.message_id, sender="user")
+        elif (
+            isinstance(event, CallbackQuery)
+            and event.message
+            and event.message.chat
+            and event.message.chat.type == "private"
+        ):
+            await msg_cleaner.record_message(event.message.chat.id, event.message.message_id, sender="bot")
 
         user = await S.upsert_user(tg_user)
         admin_flag = is_admin(tg_user.id, tg_user.username)

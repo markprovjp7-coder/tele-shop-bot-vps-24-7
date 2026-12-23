@@ -10,6 +10,7 @@ from aiogram.types import BotCommand, BotCommandScopeChat, BotCommandScopeDefaul
 
 import bank_auto
 import db
+import msg_cleaner
 from config import ADMIN_IDS, ADMIN_USERNAMES, BOT_TOKEN, WEB_ENABLED
 from handlers import admin as admin_handlers
 from handlers import user as user_handlers
@@ -32,6 +33,7 @@ async def setup_commands(bot: Bot):
     await bot.set_my_commands(user_cmds, scope=BotCommandScopeDefault())
     admin_cmds = user_cmds + [
         BotCommand(command="admin", description="🛠 Bảng điều khiển Admin"),
+        BotCommand(command="clearuser", description="🧹 Xóa tin nhắn cũ của từng user"),
         BotCommand(command="baotri", description="🛠 Bật / Tắt chế độ bảo trì shop"),
         BotCommand(command="setmindeposit", description="💵 Cài đặt số tiền nạp tối thiểu"),
         BotCommand(command="icons", description="🎨 Gán icon Premium hàng loạt"),
@@ -58,6 +60,7 @@ async def main():
             if r["user_id"] not in ADMIN_IDS:
                 ADMIN_IDS.append(r["user_id"])
     bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    bot.session.middleware(msg_cleaner.MessageTrackerMiddleware())
     dp = Dispatcher(storage=MemoryStorage())
 
     dp.message.outer_middleware(UserMiddleware())

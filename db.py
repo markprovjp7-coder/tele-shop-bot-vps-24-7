@@ -141,6 +141,17 @@ CREATE TABLE IF NOT EXISTS payment_intents (
 );
 CREATE INDEX IF NOT EXISTS idx_intents_status ON payment_intents(status, created_at);
 
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id    INTEGER NOT NULL,
+    message_id INTEGER NOT NULL,
+    sender     TEXT NOT NULL DEFAULT 'bot',
+    created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    created_ts INTEGER NOT NULL DEFAULT (strftime('%s','now')),
+    UNIQUE (chat_id, message_id)
+);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_chat ON chat_messages(chat_id, created_ts);
+
 """
 
 

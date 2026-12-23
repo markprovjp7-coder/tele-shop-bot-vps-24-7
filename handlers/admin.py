@@ -16,6 +16,7 @@ from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardMarkup
 
 import bank_auto
 import db
+import msg_cleaner
 import notify
 import services as S
 import ui
@@ -111,7 +112,7 @@ async def render_home():
         [btn("🧾 Tra mã đơn", "a:order"), btn(f"🛡 Bảo hành ({n_tk})", "a:tickets")],
         [btn("📊 Thống kê", "st:1"), btn("📢 Broadcast", "a:bc")],
         [btn("🔌 API Users", "a:apiusers"), btn("🎨 Icon Premium", "a:icons")],
-        [btn(f"💎 Nạp chờ duyệt ({n_dep})", "a:pdep")],
+        [btn(f"💎 Nạp chờ duyệt ({n_dep})", "a:pdep"), btn("🧹 Xóa tin nhắn user", "a:clr_menu:0", style="danger")],
     ])
 
 
@@ -252,6 +253,7 @@ async def render_user(uid: int):
              style="success" if u["is_banned"] else "danger")],
         [btn("🔑 Thu hồi API Key", f"au_revoke:{uid}"), btn("⏱ Rate limit API", f"au_rate:{uid}")],
         [btn("🧾 Đơn hàng", f"au_orders:{uid}"), btn("💳 Giao dịch", f"au_tx:{uid}")],
+        [btn("🧹 Xóa tin nhắn cũ", f"au_clr:{uid}", style="danger")],
         [BACK()],
     ])
 
@@ -360,6 +362,254 @@ async def cb_api_users(cb: CallbackQuery):
     buttons.append([BACK()])
     await ui.edit(cb, text, kb(buttons))
     await cb.answer()
+
+
+# ======================================================================
+# CLEAN OLD CHAT MESSAGES (PER-USER / ALL USERS)
+# ======================================================================
+CLR_PER_PAGE = 10
+
+
+async def render_clear_users_menu(page: int = 0):
+    gstats = await msg_cleaner.get_global_message_stats()
+    rows, total_users = await msg_cleaner.list_users_with_message_counts(page=page, per_page=CLR_PER_PAGE)
+    max_page = max(0, (total_users - 1) // CLR_PER_PAGE) if total_users else 0
+    page = max(0, min(page, max_page))
+
+    text = (
+        "🧹 <b>XÓA TIN NHẮN CŨ CỦA THÀNH VIÊN</b>\n\n"
+        f"👥 User đang có tin lưu: <b>{gstats['users_with_msgs']}</b> / {total_users}\n"
+        f"💬 Tin đã lưu: <b>{gstats['total_msgs']}</b> "
+        f"(xóa được &lt;48h: <b>{gstats['deletable_msgs']}</b> | quá 48h: <b>{gstats['expired_msgs']}</b>)\n\n"
+        "👇 Chọn <b>từng user riêng</b> bên dưới hoặc tìm theo ID / @username:\n"
+        "<i>Lưu ý: Chỉ xóa lịch sử chat phía Telegram, giữ nguyên số dư &amp; đơn hàng.</i>"
+    )
+
+    buttons = []
+    for u in rows:
+        name = f"@{u['username']}" if u["username"] else (u["full_name"] or str(u["user_id"]))
+        name = name[:22]
+        badge = f" ({u['deletable_msgs']}/{u['total_msgs']} tin)" if u["total_msgs"] else " (0 tin)"
+        buttons.append([btn(f"👤 {name}{badge}", f"au_clr:{u['user_id']}", style=None)])
+
+    nav = []
+    if page > 0:
+        nav.append(btn("◀ Trước", f"a:clr_menu:{page - 1}", style=None))
+    if max_page > 0:
+        nav.append(btn(f"{page + 1}/{max_page + 1}", f"a:clr_menu:{page}", style=None))
+    if page < max_page:
+        nav.append(btn("Sau ▶", f"a:clr_menu:{page + 1}", style=None))
+    if nav:
+        buttons.append(nav)
+
+    buttons.append([btn("🔎 Tìm user theo ID / @username", "a:clr_search", style="primary")])
+    if gstats["total_msgs"] > 0:
+        buttons.append([btn("💥 Xóa tất cả user (tin đã lưu)", "a:clr_all_confirm", style="danger")])
+    buttons.append([BACK()])
+    return text, kb(buttons)
+
+
+async def render_clear_user_confirm(uid: int):
+    u = await S.get_user(uid)
+    if not u:
+        return None
+    st = await msg_cleaner.get_user_message_stats(uid)
+    uname = f"@{esc(u['username'])}" if u["username"] else "-"
+    text = (
+        "🧹 <b>XÓA TIN NHẮN CŨ CỦA USER</b>\n\n"
+        f"🆔 ID: <code>{uid}</code>\n"
+        f"👤 Username: {uname}\n"
+        f"📛 Tên: {esc(u['full_name'] or '-')}\n\n"
+        f"💬 Tin nhắn đã ghi nhận: <b>{st['total']}</b>\n"
+        f"• Bot gửi: <b>{st['bot_count']}</b> | User gửi: <b>{st['user_count']}</b>\n"
+        f"• Có thể xóa (&lt;48h): <b>{st['deletable']}</b>\n"
+        f"• Quá hạn (&gt;48h Telegram chặn xóa): <b>{st['expired']}</b>\n\n"
+        "📌 <b>Chọn chế độ xóa:</b>\n"
+        "• <b>Xóa tin đã lưu</b>: xóa ngay các tin bot đã ghi nhận (&lt;48h) và dọn bản ghi cũ.\n"
+        "• <b>Quét sâu 200 / 500 ID</b>: quét lùi cả những tin nhắn cũ <i>trước khi bật ghi nhận</i> "
+        "(chỉ xóa tin thuộc user này trong 48h, gửi 1 icon im lặng để lấy mốc ID rồi xóa ngay).\n\n"
+        "<i>Không ảnh hưởng số dư, đơn hàng hay tin nhắn của thành viên khác.</i>"
+    )
+    return text, kb([
+        [btn(f"🧹 Xóa tin đã lưu ({st['deletable']} tin <48h)", f"au_clr_go:{uid}:tracked", style="danger")],
+        [btn("🔍 Quét sâu 200 tin", f"au_clr_go:{uid}:sweep", style="primary"),
+         btn("🔍 Quét sâu 500 tin", f"au_clr_go:{uid}:sweep500", style="primary")],
+        [btn("👤 Hồ sơ user", f"au:{uid}", style=None), btn("📋 DS user", "a:clr_menu:0", style=None)],
+    ])
+
+
+def _format_clear_user_result(uid: int, u: dict | None, res: dict, mode: str) -> str:
+    label = f"@{esc(u['username'])}" if u and u.get("username") else esc(u["full_name"] if u else str(uid))
+    lines = [
+        "✅ <b>HOÀN TẤT XÓA TIN NHẮN CŨ</b>\n",
+        f"👤 User: {label} (<code>{uid}</code>)",
+        f"🗑 Tin đã lưu xóa thành công: <b>{res['deleted']}</b>",
+        f"⚠️ Không xóa được (đã xóa/chặn/&gt;48h): <b>{res['failed']}</b>",
+        f"⏰ Bản ghi quá 48h đã dọn khỏi DB: <b>{res['expired']}</b>",
+    ]
+    if mode.startswith("sweep"):
+        lines.append(f"🔍 Đã quét sâu lùi: <b>{res.get('sweep_scanned', 0)}</b> / {res.get('sweep_requested', 0)} ID")
+        if res.get("blocked"):
+            lines.append("🚫 <i>User đã chặn bot nên không thể gửi mốc quét sâu.</i>")
+    lines.append("\n<i>Dữ liệu số dư, đơn hàng và tin nhắn của user khác vẫn được giữ nguyên.</i>")
+    return "\n".join(lines)
+
+
+@router.callback_query(F.data.startswith("a:clr_menu:"))
+async def cb_clr_menu(cb: CallbackQuery, state: FSMContext):
+    await state.clear()
+    try:
+        page = int(cb.data.split(":")[2])
+    except (IndexError, ValueError):
+        page = 0
+    await ui.edit(cb, *await render_clear_users_menu(page))
+    await cb.answer()
+
+
+@router.callback_query(F.data == "a:clr_search")
+async def cb_clr_search(cb: CallbackQuery, state: FSMContext):
+    await ask(
+        cb.message,
+        state,
+        "clr_search_user",
+        "🔎 Gửi <b>Telegram ID</b> hoặc <b>@username</b> cần xóa tin nhắn cũ:",
+    )
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("au_clr:"))
+async def cb_user_clr_confirm(cb: CallbackQuery):
+    uid = int(cb.data.split(":")[1])
+    r = await render_clear_user_confirm(uid)
+    if not r:
+        return await cb.answer("Không tìm thấy user!", show_alert=True)
+    await ui.edit(cb, *r)
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("au_clr_go:"))
+async def cb_user_clr_go(cb: CallbackQuery, bot: Bot):
+    parts = cb.data.split(":")
+    uid = int(parts[1])
+    mode = parts[2] if len(parts) > 2 else "tracked"
+    u = await S.get_user(uid)
+    if not u:
+        return await cb.answer("Không tìm thấy user!", show_alert=True)
+
+    await cb.answer("⏳ Đang xóa tin nhắn cũ...")
+    await ui.edit(cb, f"⏳ <b>Đang xóa tin nhắn cũ của</b> <code>{uid}</code>...\nVui lòng chờ giây lát.")
+
+    exclude_ids = {cb.message.message_id} if (cb.message and cb.message.chat.id == uid) else set()
+    if mode == "sweep":
+        res = await msg_cleaner.sweep_user_recent_messages(bot, uid, count=200, exclude_message_ids=exclude_ids)
+    elif mode == "sweep500":
+        res = await msg_cleaner.sweep_user_recent_messages(bot, uid, count=500, exclude_message_ids=exclude_ids)
+    else:
+        res = await msg_cleaner.clear_user_tracked_messages(bot, uid, exclude_message_ids=exclude_ids)
+
+    report = _format_clear_user_result(uid, u, res, mode)
+    await ui.edit(
+        cb,
+        report,
+        kb([
+            [btn("🔄 Xóa lại / Quét sâu", f"au_clr:{uid}", style="primary")],
+            [btn("👤 Hồ sơ user", f"au:{uid}", style=None), btn("📋 DS user", "a:clr_menu:0", style=None)],
+            [BACK()],
+        ]),
+    )
+
+
+@router.callback_query(F.data == "a:clr_all_confirm")
+async def cb_clr_all_confirm(cb: CallbackQuery):
+    gstats = await msg_cleaner.get_global_message_stats()
+    text = (
+        "⚠️ <b>XÁC NHẬN XÓA TIN NHẮN CỦA TẤT CẢ USER</b>\n\n"
+        f"• Tổng số user có tin lưu: <b>{gstats['users_with_msgs']}</b>\n"
+        f"• Tổng tin nhắn đã lưu: <b>{gstats['total_msgs']}</b>\n"
+        f"• Có thể xóa (&lt;48h): <b>{gstats['deletable_msgs']}</b>\n"
+        f"• Quá hạn (&gt;48h): <b>{gstats['expired_msgs']}</b>\n\n"
+        "<i>Hành động này không thể hoàn tác. Dữ liệu số dư &amp; đơn hàng vẫn được giữ nguyên.</i>"
+    )
+    await ui.edit(
+        cb,
+        text,
+        kb([
+            [btn("💥 Xác nhận xóa tất cả", "a:clr_all_go", style="danger")],
+            [btn("« Hủy", "a:clr_menu:0", style=None)],
+        ]),
+    )
+    await cb.answer()
+
+
+@router.callback_query(F.data == "a:clr_all_go")
+async def cb_clr_all_go(cb: CallbackQuery, bot: Bot):
+    await cb.answer("🚀 Đang xóa nền...")
+    status_msg = await ui.edit(cb, "🚀 <b>Đang xóa tin nhắn cũ của tất cả thành viên...</b>")
+
+    async def _run():
+        async def _progress(done_u: int, total_u: int, deleted_n: int):
+            try:
+                await status_msg.edit_text(
+                    f"🚀 <b>Đang xóa tin nhắn...</b> {done_u}/{total_u} user (đã xóa: <b>{deleted_n}</b> tin)"
+                )
+            except TelegramBadRequest:
+                pass
+
+        res = await msg_cleaner.clear_all_users_tracked_messages(
+            bot,
+            exclude_chat_id=status_msg.chat.id,
+            exclude_message_ids={status_msg.message_id},
+            progress_cb=_progress,
+        )
+        try:
+            await status_msg.edit_text(
+                "✅ <b>ĐÃ XÓA XONG TIN NHẮN TẤT CẢ USER</b>\n\n"
+                f"👥 Số user xử lý: <b>{res['users']}</b>\n"
+                f"🗑 Tin đã xóa thành công: <b>{res['deleted']}</b>\n"
+                f"⚠️ Không xóa được: <b>{res['failed']}</b>\n"
+                f"⏰ Bản ghi quá 48h đã dọn: <b>{res['expired']}</b>",
+                reply_markup=kb([[btn("📋 Quay lại danh sách", "a:clr_menu:0"), BACK()]]),
+            )
+        except TelegramBadRequest:
+            pass
+
+    asyncio.create_task(_run())
+
+
+@router.message(Command("clearuser"))
+async def cmd_clearuser(message: Message, bot: Bot):
+    parts = (message.text or "").split()
+    if len(parts) < 2:
+        text, markup = await render_clear_users_menu(0)
+        return await ui.answer(message, text, markup)
+
+    target = parts[1].strip()
+    u = await S.find_user(target)
+    if not u:
+        return await message.answer(
+            "❌ Không tìm thấy user.\n"
+            "Cú pháp:\n"
+            "• <code>/clearuser</code> — mở danh sách xóa từng user\n"
+            "• <code>/clearuser &lt;ID|@username&gt;</code> — xác nhận xóa tin của user\n"
+            "• <code>/clearuser &lt;ID|@username&gt; sweep [200]</code> — quét sâu &amp; xóa ngay"
+        )
+
+    uid = int(u["user_id"])
+    if len(parts) >= 3 and parts[2].lower() in ("sweep", "deep", "all"):
+        count = 200
+        if len(parts) >= 4 and parts[3].isdigit():
+            count = int(parts[3])
+        status_msg = await message.answer(f"⏳ Đang quét sâu &amp; xóa tin cũ của <code>{uid}</code>...")
+        exclude_ids = {status_msg.message_id} if message.chat.id == uid else set()
+        res = await msg_cleaner.sweep_user_recent_messages(bot, uid, count=count, exclude_message_ids=exclude_ids)
+        report = _format_clear_user_result(uid, u, res, "sweep")
+        return await status_msg.edit_text(
+            report,
+            reply_markup=kb([[btn("👤 Hồ sơ user", f"au:{uid}"), btn("📋 DS user", "a:clr_menu:0")]]),
+        )
+
+    r = await render_clear_user_confirm(uid)
+    await ui.answer(message, *r)
 
 
 # ======================================================================
@@ -1248,6 +1498,13 @@ async def on_input(message: Message, state: FSMContext, bot: Bot):
             return await message.answer("❌ Không tìm thấy user. Gửi lại hoặc /cancel.")
         await state.clear()
         return await ui.answer(message, *await render_user(u["user_id"]))
+
+    if action == "clr_search_user":
+        u = await S.find_user(txt)
+        if not u:
+            return await message.answer("❌ Không tìm thấy user. Gửi lại hoặc /cancel.")
+        await state.clear()
+        return await ui.answer(message, *await render_clear_user_confirm(u["user_id"]))
 
     if action == "adj_amount":
         amt = parse_amount(txt)
