@@ -211,8 +211,9 @@ async def fetch_vietqr_png(bank_id: str, account: str, account_name: str, amount
     import os
     import qrcode
 
+    is_momo = (bank_id or "").upper() == "MOMO"
     momo_img_path = os.path.join(config.BASE_DIR, "momo_qr.jpg")
-    if os.path.exists(momo_img_path):
+    if is_momo and os.path.exists(momo_img_path):
         try:
             base = Image.open(momo_img_path).convert("RGBA")
             r_badge = 33

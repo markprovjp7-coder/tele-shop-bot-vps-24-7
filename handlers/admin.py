@@ -994,24 +994,27 @@ def _mask(s: str) -> str:
 async def render_bank():
     cfg = await bank_auto.get_bank_config()
     n_dep = await db.fetchval("SELECT COUNT(*) FROM deposits WHERE status='pending'", default=0)
-    n_qr = await db.fetchval("SELECT COUNT(*) FROM payment_intents WHERE kind='order' AND status='pending'", default=0)
+    n_qr = await db.fetchval("SELECT COUNT(*) FROM payment_intents WHERE intent_type='order' AND status='pending'", default=0)
     total_pending = n_dep + n_qr
+    is_momo = (cfg["bank_id"] or "").upper() == "MOMO"
+    qr_note = "(Ảnh QR MoMo chính chủ)" if is_momo else "(VietQR tự động)"
+    preview_label = "🖼 Xem thử ảnh QR MoMo gửi cho khách" if is_momo else f"🖼 Xem thử ảnh VietQR ({esc(cfg['bank_id'])})"
     text = (
-        "🏦 <b>CẤU HÌNH THANH TOÁN MOMO & DUYỆT ĐƠN</b>\n\n"
-        f"🏛 Ví / Ngân hàng: <b>{esc(cfg['bank_id'])}</b> (Ảnh QR MoMo chính chủ)\n"
+        "🏦 <b>CẤU HÌNH THANH TOÁN &amp; DUYỆT ĐƠN</b>\n\n"
+        f"🏛 Ví / Ngân hàng: <b>{esc(cfg['bank_id'])}</b> {qr_note}\n"
         f"💳 Số TK / Mã QR: <code>{esc(cfg['account'] or '(Chưa cài)')}</code>\n"
         f"👤 Chủ tài khoản: <b>{esc(cfg['account_name'] or '(Chưa cài)')}</b>\n"
         f"📝 Cú pháp chuyển khoản: <code>{esc(cfg['prefix'])} [UID / Mã Đơn]</code>\n"
         f"💵 Nạp tối thiểu: <b>{S.fmt_money(cfg['min_deposit'])}</b>\n\n"
         "━━━ <b>CHẾ ĐỘ DUYỆT ĐƠN HIỆN TẠI</b> ━━━\n"
         "✅ <b>Duyệt thủ công 1-Click bởi Admin:</b>\n"
-        "• Khi khách mua hàng bằng QR hoặc nạp Ví, Bot gửi đúng ảnh QR MoMo của bạn kèm số tiền & nội dung CK.\n"
-        "• Khi khách bấm <b>Tôi đã thanh toán</b>, Bot gửi thông báo kèm nút <b>[✅ Duyệt & Giao sản phẩm ngay]</b> về thẳng Telegram của bạn!\n"
+        "• Khi khách mua hàng bằng QR hoặc nạp Ví, Bot gửi đúng ảnh QR của bạn kèm số tiền &amp; nội dung CK.\n"
+        "• Khi khách bấm <b>Tôi đã thanh toán</b>, Bot gửi thông báo kèm nút <b>[✅ Duyệt &amp; Giao sản phẩm ngay]</b> về thẳng Telegram của bạn!\n"
         "• Chỉ khi bạn bấm <b>Duyệt</b> thì Bot mới xuất kho giao tài khoản cho khách."
     )
     rows = [
         [btn(f"⏳ Đơn QR & Nạp Ví chờ duyệt ({total_pending})", "a:pdep", style="success")],
-        [btn("🖼 Xem thử ảnh QR MoMo gửi cho khách", "ab:testqr")],
+        [btn(preview_label, "ab:testqr")],
         [btn("🏛 Chọn Ngân hàng / MoMo", "ab:pick_bank"), btn("💳 Đổi Số TK/SĐT", "ab:acc"), btn("👤 Đổi Chủ TK", "ab:name")],
         [btn("📝 Đổi Cú pháp nạp", "ab:prefix"), btn("💵 Đổi Min nạp", "a:set_min_deposit", style="primary")],
         [btn("⚡ Cài nhanh (NH|STK|TÊN)", "ab:quick"), btn("🧪 Giả lập duyệt đơn", "ab:sim")],
@@ -1213,7 +1216,7 @@ async def cb_adm_qrno(cb: CallbackQuery, bot: Bot):
 # ======================================================================
 @router.callback_query(F.data == "a:pdep")
 async def cb_pending_deps(cb: CallbackQuery):
-    qr_rows = await db.fetchall("SELECT * FROM payment_intents WHERE kind='order' AND status='pending' ORDER BY id DESC LIMIT 15")
+    qr_rows = await db.fetchall("SELECT * FROM payment_intents WHERE intent_type='order' AND status='pending' ORDER BY created_at DESC LIMIT 15")
     dep_rows = await db.fetchall("SELECT * FROM deposits WHERE status='pending' ORDER BY id DESC LIMIT 15")
     if not qr_rows and not dep_rows:
         return await cb.answer("Không có đơn QR hay yêu cầu nạp nào đang chờ duyệt.", show_alert=True)
