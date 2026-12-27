@@ -190,12 +190,12 @@ def _build_momo_vietqr_payload(amount: int, content: str) -> str:
     tag54 = f"54{len(amt_str):02d}{amt_str}" if amt_str else ""
     clean_content = "".join(ch for ch in (content or "") if ch.isalnum() or ch == " ").strip()
     sub08 = f"08{len(clean_content):02d}{clean_content}" if clean_content else ""
-    inner62 = f"0515MOMOW2W858022180622UKPF-n8bhJJfriRMhRvq9w{sub08}"
+    inner62 = f"0515MOMOW2W609268940622bEROyI7V18-yAlQfd5zs-g{sub08}"
     tag62 = f"62{len(inner62):02d}{inner62}"
     body = (
         "000201"
         + ("010212" if tag54 else "010211")
-        + "38630010A000000727013300069710250119PSP26108187000001100208QRIBFTTA"
+        + "38630010A000000727013300069710250119PSP26022174000005140208QRIBFTTA"
         + "5303704"
         + tag54
         + "5802VN"
